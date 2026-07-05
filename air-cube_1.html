@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Air Cube — кубик Рубика жестами</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Manrope:wght@400;600;700&display=swap');
+
+  :root{
+    --acc:#45e0ff;
+    --acc2:#ffb14d;          /* вторая рука */
+    --acc-soft:rgba(69,224,255,.25);
+    --ink:#eef2f5;
+    --glass:rgba(10,13,18,.55);
+    --line:rgba(255,255,255,.09);
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%; overflow:hidden; background:#05070a; color:var(--ink);
+    font-family:'Manrope',system-ui,sans-serif; touch-action:none; overscroll-behavior:none;}
+
+  #video{position:fixed; inset:0; width:100%; height:100%; object-fit:cover;
+    transform:scaleX(-1); filter:brightness(.62) saturate(.85); display:none;}
+  body.cam #video{display:block;}
+  body:not(.cam){background:radial-gradient(ellipse at 50% 30%, #101a28, #05070a 75%);}
+  canvas{position:fixed; inset:0; width:100%; height:100%;}
+  #three{z-index:2; touch-action:none;} #overlay{z-index:3; pointer-events:none;}
+
+  /* ---------- HUD ---------- */
+  .hud{position:fixed; z-index:5; display:flex; align-items:center; gap:10px;}
+  .glass{background:var(--glass); border:1px solid var(--line); border-radius:14px;
+    backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);}
+  #topbar{top:calc(10px + env(safe-area-inset-top)); left:12px; right:12px; justify-content:space-between; pointer-events:none;}
+  #brand{padding:10px 16px; font-family:'Unbounded',sans-serif; font-weight:700;
+    font-size:14px; letter-spacing:.08em;}
+  #brand span{color:var(--acc);}
+  #stats{padding:9px 14px; display:flex; gap:16px; font-variant-numeric:tabular-nums;}
+  .stat{display:flex; flex-direction:column; align-items:center; min-width:52px;}
+  .stat b{font-size:16px; font-weight:700;}
+  .stat i{font-style:normal; font-size:10px; opacity:.6; letter-spacing:.12em; text-transform:uppercase;}
+
+  #actions{bottom:calc(16px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); pointer-events:auto;}
+  .btn{padding:12px 20px; border-radius:12px; border:1px solid var(--line);
+    background:var(--glass); color:var(--ink); font:600 14px 'Manrope',sans-serif;
+    cursor:pointer; backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); transition:all .12s ease;
+    touch-action:manipulation;}
+  .btn:hover,.btn.hover{border-color:var(--acc); color:var(--acc);
+    box-shadow:0 0 0 3px var(--acc-soft); transform:translateY(-1px);}
+  .btn:active{transform:scale(.97);}
+
+  #hint{position:fixed; z-index:5; bottom:calc(76px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+    padding:8px 16px; font-size:12.5px; opacity:.75; white-space:nowrap; pointer-events:none;}
+
+  #toast{position:fixed; z-index:6; top:calc(72px + env(safe-area-inset-top)); left:50%;
+    transform:translateX(-50%) translateY(-8px);
+    padding:9px 18px; font-size:13px; font-weight:600; opacity:0; transition:all .25s ease;
+    pointer-events:none; max-width:calc(100% - 24px); text-align:center;}
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+
+  /* ---------- Победа ---------- */
+  #banner{position:fixed; z-index:7; inset:0; display:none; align-items:center;
+    justify-content:center; background:rgba(3,5,8,.45); backdrop-filter:blur(4px);}
+  #banner.show{display:flex;}
+  #banner .card{padding:32px 40px; text-align:center; border-radius:20px;
+    animation:pop .4s cubic-bezier(.2,1.6,.4,1);}
+  #banner h2{font-family:'Unbounded',sans-serif; font-size:28px; color:var(--acc); margin-bottom:10px;}
+  #banner p{opacity:.85; margin-bottom:20px;}
+  @keyframes pop{from{transform:scale(.7); opacity:0;} to{transform:scale(1); opacity:1;}}
+
+  /* ---------- Стартовый экран ---------- */
+  #start{position:fixed; z-index:10; inset:0; display:flex; align-items:center;
+    justify-content:center; background:radial-gradient(ellipse at 50% 30%, #0c1420, #05070a 70%);
+    overflow-y:auto; padding:16px;}
+  #start .card{max-width:480px; width:100%; padding:28px 28px 22px; border-radius:22px; margin:auto;}
+  #start h1{font-family:'Unbounded',sans-serif; font-size:24px; line-height:1.2; margin-bottom:6px;}
+  #start h1 span{color:var(--acc);}
+  #start .sub{font-size:13px; opacity:.65; margin-bottom:20px;}
+  .rule{display:flex; gap:12px; align-items:flex-start; margin-bottom:12px; font-size:13.5px; line-height:1.45;}
+  .rule .ico{flex:0 0 36px; height:36px; display:flex; align-items:center; justify-content:center;
+    font-size:19px; border:1px solid var(--line); border-radius:10px; background:rgba(255,255,255,.03);}
+  .rule b{color:var(--acc); font-weight:700;}
+  #startBtn{width:100%; margin-top:8px; padding:15px; font-size:15px;
+    background:var(--acc); color:#04121a; border:none;}
+  #startBtn:hover{color:#04121a; box-shadow:0 0 24px var(--acc-soft);}
+  #noCamBtn{width:100%; margin-top:10px; padding:13px; font-size:14px;}
+  #startMsg{margin-top:12px; font-size:12.5px; text-align:center; opacity:.75; min-height:16px; line-height:1.5;}
+  #startMsg.err{color:#ff8686; opacity:1;}
+  .fine{margin-top:12px; font-size:11px; opacity:.45; text-align:center;}
+
+  @media (prefers-reduced-motion: reduce){
+    *{animation:none !important; transition:none !important;}
+  }
+  @media (max-width:600px){
+    #brand{display:none;}
+    #hint{display:none;}
+    #start .card{padding:22px 18px 18px;}
+    .btn{padding:12px 16px; font-size:13px;}
+  }
+</style>
+</head>
+<body>
+
+<video id="video" playsinline muted autoplay></video>
+<canvas id="three"></canvas>
+<canvas id="overlay"></canvas>
+
+<div class="hud" id="topbar">
+  <div class="glass" id="brand">AIR <span>CUBE</span></div>
+  <div class="glass" id="stats">
+    <div class="stat"><b id="timeVal">0:00</b><i>время</i></div>
+    <div class="stat"><b id="moveVal">0</b><i>ходы</i></div>
+  </div>
+</div>
+
+<div class="hud" id="actions">
+  <button class="btn" id="scrambleBtn">Перемешать</button>
+  <button class="btn" id="resetBtn">Сброс</button>
+</div>
+
+<div class="glass" id="hint">🤏 щепотка на грани — поворот слоя · 👆 палец или щепотка в стороне — вращение · 🖱️ мышь и палец тоже работают</div>
+<div class="glass" id="toast"></div>
+
+<div id="banner"><div class="card glass">
+  <h2>Собрано!</h2>
+  <p id="bannerStats"></p>
+  <button class="btn" id="againBtn">Перемешать снова</button>
+</div></div>
+
+<div id="start"><div class="card glass">
+  <h1>AIR <span>CUBE</span></h1>
+  <div class="sub">Кубик Рубика, который можно собирать руками в воздухе — через камеру. Работают обе руки сразу.</div>
+  <div class="rule"><div class="ico">🤏</div><div>Наведитесь на грань и соедините <b>большой и указательный</b> пальцы — щепоткой тяните, чтобы повернуть слой. Разожмите — защёлкнется.</div></div>
+  <div class="rule"><div class="ico">👆</div><div>Вытянутый <b>указательный палец</b> (остальные сжаты) или щепотка <b>мимо куба</b> — вращение куба целиком. Одной рукой держите, другой крутите слои.</div></div>
+  <div class="rule"><div class="ico">🖱️</div><div>Без камеры: <b>тяните мышью или пальцем</b> по грани — поворот слоя, по пустому месту — вращение куба.</div></div>
+  <button class="btn" id="startBtn">Включить камеру и играть</button>
+  <button class="btn" id="noCamBtn">Играть без камеры (мышь / сенсор)</button>
+  <div id="startMsg"></div>
+  <div class="fine">Видео не покидает ваш браузер — распознавание рук работает локально. Для первого запуска нужен интернет.</div>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script>
+'use strict';
+/* ================================================================
+   AIR CUBE — кубик Рубика с управлением жестами, мышью и сенсором
+   Единая система указателей: до 2 рук + мышь + мультитач
+   ================================================================ */
+
+const $ = s => document.querySelector(s);
+const video = $('#video');
+const overlay = $('#overlay');
+const octx = overlay.getContext('2d');
+
+const IS_TOUCH = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
+const S = 1.06;
+const HALF_PI = Math.PI / 2;
+const RAD_PER_PX = 0.011;
+const ORBIT_K = 0.0062;
+const PICK_DIST = IS_TOUCH ? 12 : 16;
+const FACE_COLORS = {
+  px:'#c1121f', nx:'#ff7b00', py:'#f2f2f2', ny:'#ffd500', pz:'#00a651', nz:'#0a5cd6'
+};
+const HAND_COLORS = {'hand:Left':'#45e0ff', 'hand:Right':'#ffb14d'};
+
+let scene, cam3, renderer, cubeGroup, raycaster;
+let threeReady = false;
+let cubelets = [];
+let hoverMark = null;
+let snapAnim = null;          // {group, axisLocal, from, to, t0, dur, onDone}
+let moveQueue = [];
+let layerOwner = null;        // id указателя, который сейчас крутит слой
+
+const st = {
+  moves:0, scrambled:false, scrambling:false,
+  timerOn:false, t0:0, elapsed:0,
+  started:false, camOn:false
+};
+
+/* ================= Указатели =================
+   Каждый указатель (рука, мышь, палец на экране) имеет:
+   id, pos, prev, mode: idle|layer|orbit|ui, drag, pinch, tips (для рук)
+*/
+const pointers = new Map();
+function getP(id){
+  if (!pointers.has(id))
+    pointers.set(id, {id, pos:null, prev:null, mode:'idle', drag:null, pinch:false, tips:null});
+  return pointers.get(id);
+}
+
+function pointerDown(p){
+  if (!threeReady) return;
+  const btn = uiButtonAt(p.pos);
+  if (btn){ btn.click(); p.mode = 'ui'; return; }
+  if (!layerOwner && !snapAnim && !st.scrambling){
+    const hit = raycastAt(p.pos);
+    if (hit){ clearHover(); beginLayer(p, hit); return; }
+  }
+  p.mode = 'orbit';
+}
+
+function pointerMove(p){
+  if (!threeReady) return;
+  if (p.mode === 'layer') updateLayer(p);
+  else if (p.mode === 'orbit' && p.prev)
+    orbitBy(p.pos.x - p.prev.x, p.pos.y - p.prev.y);
+  p.prev = {...p.pos};
+}
+
+function pointerUp(p){
+  if (p.mode === 'layer') finishLayer(p);
+  p.mode = 'idle';
+  p.prev = null;
+}
+
+/* ---------------- Three.js ---------------- */
+
+function initThree(){
+  if (threeReady) return;
+  threeReady = true;
+  renderer = new THREE.WebGLRenderer({canvas:$('#three'), alpha:true, antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, IS_TOUCH ? 1.75 : 2));
+  scene = new THREE.Scene();
+  cam3 = new THREE.PerspectiveCamera(42, innerWidth/innerHeight, 0.1, 100);
+
+  scene.add(new THREE.AmbientLight(0xffffff, .8));
+  const d1 = new THREE.DirectionalLight(0xffffff, .85); d1.position.set(4, 7, 8);  scene.add(d1);
+  const d2 = new THREE.DirectionalLight(0xffffff, .3);  d2.position.set(-6, -4, -6); scene.add(d2);
+
+  cubeGroup = new THREE.Group();
+  scene.add(cubeGroup);
+  buildCube();
+  cubeGroup.quaternion.setFromEuler(new THREE.Euler(0.42, -0.55, 0));
+
+  raycaster = new THREE.Raycaster();
+  addEventListener('resize', onResize);
+  onResize();
+  requestAnimationFrame(loop);
+}
+
+function mkMat(hex){
+  return new THREE.MeshStandardMaterial({
+    color: new THREE.Color(hex || '#14151a'),
+    roughness:.38, metalness:.06
+  });
+}
+
+function buildCube(){
+  for (const c of cubelets){ cubeGroup.remove(c); c.geometry.dispose(); c.material.forEach(m=>m.dispose()); }
+  cubelets = [];
+  const geo = new THREE.BoxGeometry(0.95, 0.95, 0.95);
+  for (let x=-1; x<=1; x++) for (let y=-1; y<=1; y++) for (let z=-1; z<=1; z++){
+    const mats = [
+      mkMat(x=== 1 ? FACE_COLORS.px : null),
+      mkMat(x===-1 ? FACE_COLORS.nx : null),
+      mkMat(y=== 1 ? FACE_COLORS.py : null),
+      mkMat(y===-1 ? FACE_COLORS.ny : null),
+      mkMat(z=== 1 ? FACE_COLORS.pz : null),
+      mkMat(z===-1 ? FACE_COLORS.nz : null),
+    ];
+    const m = new THREE.Mesh(geo.clone(), mats);
+    m.position.set(x*S, y*S, z*S);
+    m.userData.home = m.position.clone();
+    cubeGroup.add(m);
+    cubelets.push(m);
+  }
+}
+
+function onResize(){
+  cam3.aspect = innerWidth/innerHeight;
+  cam3.updateProjectionMatrix();
+  // на узком экране отодвигаем камеру, чтобы куб влезал
+  const fitDist = 3.4 / Math.tan((42/2)*Math.PI/180) / Math.min(1, cam3.aspect);
+  cam3.position.set(0, 0, Math.max(9.2, fitDist));
+  renderer.setSize(innerWidth, innerHeight, false);
+  const dpr = Math.min(devicePixelRatio, 2);
+  overlay.width = innerWidth * dpr;
+  overlay.height = innerHeight * dpr;
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+/* ---------------- Геометрия-помощники ---------------- */
+
+const toScreen = v => {
+  const p = v.clone().project(cam3);
+  return {x:(p.x*0.5+0.5)*innerWidth, y:(-p.y*0.5+0.5)*innerHeight};
+};
+const maxAxis = v => {
+  const a = [Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)];
+  return a[0] > a[1] ? (a[0] > a[2] ? 0 : 2) : (a[1] > a[2] ? 1 : 2);
+};
+const axisVec = i => new THREE.Vector3().setComponent(i, 1);
+
+function raycastAt(pos){
+  if (!pos) return null;
+  cubeGroup.updateMatrixWorld(true);
+  const ndc = new THREE.Vector2(pos.x/innerWidth*2-1, -(pos.y/innerHeight*2-1));
+  raycaster.setFromCamera(ndc, cam3);
+  const hits = raycaster.intersectObjects(cubelets, false);
+  return hits.length ? hits[0] : null;
+}
+
+/* ---------------- Поворот слоя ---------------- */
+
+function beginLayer(p, hit){
+  cubeGroup.updateMatrixWorld(true);
+  const qWorld = cubeGroup.getWorldQuaternion(new THREE.Quaternion());
+  const nWorld = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+  const nLocal = nWorld.clone().applyQuaternion(qWorld.clone().invert());
+  const dIdx = maxAxis(nLocal);
+
+  const cands = [];
+  for (const a of [0,1,2]){
+    if (a === dIdx) continue;
+    const axisLocal = axisVec(a);
+    const axisWorld = axisLocal.clone().applyQuaternion(qWorld);
+    const tangent = axisWorld.clone().cross(hit.point);
+    if (tangent.lengthSq() < 1e-6) continue;
+    const s0 = toScreen(hit.point);
+    const s1 = toScreen(hit.point.clone().add(tangent.normalize().multiplyScalar(0.6)));
+    const dx = s1.x - s0.x, dy = s1.y - s0.y;
+    const len = Math.hypot(dx, dy) || 1;
+    cands.push({axis:a, axisLocal, ts:{x:dx/len, y:dy/len}});
+  }
+  p.drag = {stage:'pending', start:{...p.pos}, obj:hit.object, cands, angle:0};
+  p.mode = 'layer';
+  layerOwner = p.id;
+}
+
+function updateLayer(p){
+  const d = p.drag;
+  if (!d) return;
+  const dx = p.pos.x - d.start.x, dy = p.pos.y - d.start.y;
+
+  if (d.stage === 'pending'){
+    if (Math.hypot(dx, dy) < PICK_DIST) return;
+    let best = null, bv = -1;
+    for (const c of d.cands){
+      const v = Math.abs(dx*c.ts.x + dy*c.ts.y);
+      if (v > bv){ bv = v; best = c; }
+    }
+    if (!best){ p.drag = null; p.mode = 'idle'; layerOwner = null; return; }
+    d.axis = best.axis; d.axisLocal = best.axisLocal; d.ts = best.ts;
+    d.coord = Math.round(d.obj.position.getComponent(d.axis)/S);
+    d.group = new THREE.Group();
+    cubeGroup.add(d.group);
+    for (const c of cubelets)
+      if (Math.round(c.position.getComponent(d.axis)/S) === d.coord) d.group.attach(c);
+    d.stage = 'drag';
+  }
+  if (d.stage === 'drag'){
+    d.angle = (dx*d.ts.x + dy*d.ts.y) * RAD_PER_PX;
+    d.group.quaternion.setFromAxisAngle(d.axisLocal, d.angle);
+  }
+}
+
+function finishLayer(p){
+  const d = p.drag;
+  p.drag = null;
+  if (!d || d.stage !== 'drag'){ layerOwner = null; return; }
+  const target = Math.round(d.angle / HALF_PI) * HALF_PI;
+  snapAnim = {
+    group:d.group, axisLocal:d.axisLocal, from:d.angle, to:target,
+    t0:performance.now(), dur:150,
+    onDone(){ finalizeGroup(d.group, d.axisLocal, target, target !== 0); }
+  };
+}
+
+function finalizeGroup(group, axisLocal, target, countMove){
+  group.quaternion.setFromAxisAngle(axisLocal, target);
+  group.updateMatrixWorld(true);
+  for (const c of [...group.children]){
+    cubeGroup.attach(c);
+    snapCubelet(c);
+  }
+  cubeGroup.remove(group);
+  layerOwner = null;
+  if (countMove && !st.scrambling){
+    st.moves++;
+    $('#moveVal').textContent = st.moves;
+    if (st.scrambled && !st.timerOn){ st.timerOn = true; st.t0 = performance.now(); }
+    checkSolved();
+  }
+}
+
+function snapCubelet(c){
+  c.position.set(
+    Math.round(c.position.x/S)*S,
+    Math.round(c.position.y/S)*S,
+    Math.round(c.position.z/S)*S
+  );
+  const m = new THREE.Matrix4().makeRotationFromQuaternion(c.quaternion);
+  const e = m.elements;
+  for (let i=0; i<12; i++) e[i] = Math.round(e[i]);
+  c.quaternion.setFromRotationMatrix(m);
+}
+
+/* ---------------- Программные ходы ---------------- */
+
+function startQueuedMove(){
+  const mv = moveQueue.shift();
+  const group = new THREE.Group();
+  cubeGroup.add(group);
+  for (const c of cubelets)
+    if (Math.round(c.position.getComponent(mv.axis)/S) === mv.coord) group.attach(c);
+  const axisLocal = axisVec(mv.axis);
+  snapAnim = {
+    group, axisLocal, from:0, to:mv.turns*HALF_PI,
+    t0:performance.now(), dur:110,
+    onDone(){
+      finalizeGroup(group, axisLocal, mv.turns*HALF_PI, false);
+      if (!moveQueue.length && st.scrambling){
+        st.scrambling = false;
+        st.scrambled = true;
+        st.moves = 0; $('#moveVal').textContent = '0';
+        st.timerOn = false; st.elapsed = 0; $('#timeVal').textContent = '0:00';
+        toast('Перемешано — соберите его!');
+      }
+    }
+  };
+}
+
+function scramble(){
+  if (layerOwner || st.scrambling || !threeReady) return;
+  $('#banner').classList.remove('show');
+  st.scrambling = true; st.scrambled = false;
+  st.timerOn = false; st.elapsed = 0; $('#timeVal').textContent = '0:00';
+  let lastAxis = -1;
+  for (let i=0; i<18; i++){
+    let axis; do { axis = Math.floor(Math.random()*3); } while (axis === lastAxis && Math.random() < .5);
+    lastAxis = axis;
+    moveQueue.push({
+      axis,
+      coord: Math.floor(Math.random()*3) - 1,
+      turns: Math.random() < .5 ? 1 : -1
+    });
+  }
+}
+
+function resetCube(){
+  if (layerOwner || !threeReady) return;
+  moveQueue = []; snapAnim = null;
+  st.scrambling = false; st.scrambled = false;
+  st.moves = 0; st.timerOn = false; st.elapsed = 0;
+  $('#moveVal').textContent = '0'; $('#timeVal').textContent = '0:00';
+  $('#banner').classList.remove('show');
+  buildCube();
+  toast('Кубик собран заново');
+}
+
+/* ---------------- Победа ---------------- */
+
+const IDENTITY_Q = new THREE.Quaternion();
+function checkSolved(){
+  if (!st.scrambled) return;
+  const ok = cubelets.every(c =>
+    c.quaternion.angleTo(IDENTITY_Q) < 0.05 &&
+    c.position.distanceTo(c.userData.home) < 0.05
+  );
+  if (!ok) return;
+  st.scrambled = false;
+  st.timerOn = false;
+  $('#bannerStats').textContent = `Время ${fmtTime(st.elapsed)} · ходов: ${st.moves}`;
+  $('#banner').classList.add('show');
+}
+
+/* ---------------- Подсветка ---------------- */
+
+function clearHover(){
+  if (hoverMark){
+    hoverMark.mesh.material[hoverMark.mi].emissive.setHex(0x000000);
+    hoverMark = null;
+  }
+}
+function updateHover(){
+  clearHover();
+  if (layerOwner || snapAnim) return;
+  for (const p of pointers.values()){
+    if (p.mode !== 'idle' || !p.pos) continue;
+    const hit = raycastAt(p.pos);
+    if (hit && hit.face){
+      const mi = hit.face.materialIndex;
+      hit.object.material[mi].emissive.setHex(0x2a3d44);
+      hoverMark = {mesh:hit.object, mi};
+      return;
+    }
+  }
+}
+
+/* ---------------- Вращение куба целиком ---------------- */
+
+function orbitBy(dx, dy){
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(dy*ORBIT_K, dx*ORBIT_K, 0, 'XYZ'));
+  cubeGroup.quaternion.premultiply(q);
+}
+
+/* ---------------- Руки (MediaPipe) ---------------- */
+
+const distLm = (a, b) => Math.hypot(a.x-b.x, a.y-b.y, (a.z-b.z)*0.6);
+
+function mapPoint(lm){
+  const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
+  const sc = Math.max(innerWidth/vw, innerHeight/vh);
+  const dw = vw*sc, dh = vh*sc;
+  return {x:(1-lm.x)*dw + (innerWidth-dw)/2, y:lm.y*dh + (innerHeight-dh)/2};
+}
+
+function isPointing(h){
+  const w = h[0];
+  const idxExt   = distLm(w, h[8])  > distLm(w, h[6])  * 1.1;
+  const midCurl  = distLm(w, h[12]) < distLm(w, h[10]) * 1.12;
+  const ringCurl = distLm(w, h[16]) < distLm(w, h[14]) * 1.12;
+  return idxExt && midCurl && ringCurl;
+}
+
+function processHand(p, hand){
+  const p4 = mapPoint(hand[4]), p8 = mapPoint(hand[8]);
+  const ratio = distLm(hand[4], hand[8]) / (distLm(hand[0], hand[9]) || 1);
+  const wasPinch = p.pinch;
+  if (!p.pinch && ratio < 0.32) p.pinch = true;
+  else if (p.pinch && ratio > 0.46) p.pinch = false;
+
+  const raw = {x:(p4.x+p8.x)/2, y:(p4.y+p8.y)/2};
+  p.pos = p.pos
+    ? {x:p.pos.x + (raw.x-p.pos.x)*0.55, y:p.pos.y + (raw.y-p.pos.y)*0.55}
+    : raw;
+  p.tips = {p4, p8};
+
+  if (!wasPinch && p.pinch){ p.prev = {...p.pos}; pointerDown(p); }
+  else if (wasPinch && !p.pinch) pointerUp(p);
+
+  if (p.pinch || p.mode === 'layer' || p.mode === 'orbit'){
+    pointerMove(p);
+  } else if (p.mode === 'idle'){
+    if (isPointing(hand) && p.prev)
+      orbitBy(p.pos.x - p.prev.x, p.pos.y - p.prev.y);
+    p.prev = {...p.pos};
+  }
+}
+
+function lostHand(p){
+  if (p.pinch){ p.pinch = false; pointerUp(p); }
+  pointers.delete(p.id);
+}
+
+function onResults(res){
+  if (!st.started){ st.started = true; $('#start').style.display = 'none'; }
+  const lms = res.multiHandLandmarks || [];
+  const hd = res.multiHandedness || [];
+  const seen = new Set();
+  lms.forEach((hand, i) => {
+    const label = (hd[i] && hd[i].label) || ('h'+i);
+    let id = 'hand:'+label;
+    if (seen.has(id)) id = 'hand:'+label+i;
+    seen.add(id);
+    processHand(getP(id), hand);
+  });
+  for (const p of [...pointers.values()])
+    if (p.id.startsWith('hand:') && !seen.has(p.id)) lostHand(p);
+  updateUiHover();
+}
+
+/* ---------------- Мышь и сенсор ---------------- */
+
+const canvas3 = $('#three');
+canvas3.addEventListener('contextmenu', e => e.preventDefault());
+
+canvas3.addEventListener('pointerdown', e => {
+  if (!threeReady) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  e.preventDefault();
+  const p = getP('ptr:'+e.pointerId);
+  p.pos = {x:e.clientX, y:e.clientY};
+  p.prev = {...p.pos};
+  pointerDown(p);
+  try { canvas3.setPointerCapture(e.pointerId); } catch(_){}
+});
+
+addEventListener('pointermove', e => {
+  const id = 'ptr:'+e.pointerId;
+  if (pointers.has(id)){
+    const p = getP(id);
+    p.pos = {x:e.clientX, y:e.clientY};
+    pointerMove(p);
+  } else if (e.pointerType === 'mouse' && threeReady){
+    // мышь без нажатия — только подсветка грани
+    const p = getP(id);
+    p.pos = {x:e.clientX, y:e.clientY};
+  }
+});
+
+function endPtr(e){
+  const id = 'ptr:'+e.pointerId;
+  if (!pointers.has(id)) return;
+  const p = getP(id);
+  pointerUp(p);
+  if (e.pointerType !== 'mouse') pointers.delete(id);
+}
+addEventListener('pointerup', endPtr);
+addEventListener('pointercancel', endPtr);
+
+/* ---------------- Кнопки щепоткой ---------------- */
+
+function uiButtonAt(pos){
+  if (!pos) return null;
+  const sel = $('#banner').classList.contains('show')
+    ? '#banner .btn' : '#actions .btn';
+  for (const b of document.querySelectorAll(sel)){
+    const r = b.getBoundingClientRect();
+    if (pos.x >= r.left && pos.x <= r.right && pos.y >= r.top && pos.y <= r.bottom) return b;
+  }
+  return null;
+}
+function updateUiHover(){
+  let over = null;
+  for (const p of pointers.values())
+    if (p.id.startsWith('hand:') && p.pos){ over = uiButtonAt(p.pos) || over; }
+  document.querySelectorAll('.btn').forEach(x => x.classList.toggle('hover', x === over));
+}
+
+/* ---------------- Оверлей курсоров рук ---------------- */
+
+function drawOverlay(){
+  octx.clearRect(0, 0, innerWidth, innerHeight);
+  if (!st.camOn) return;
+  for (const p of pointers.values()){
+    if (!p.id.startsWith('hand:') || !p.pos || !p.tips) continue;
+    const acc = HAND_COLORS[p.id] || '#45e0ff';
+    const {p4, p8} = p.tips;
+
+    octx.strokeStyle = 'rgba(255,255,255,.5)';
+    octx.lineWidth = 1.5;
+    octx.beginPath(); octx.moveTo(p4.x, p4.y); octx.lineTo(p8.x, p8.y); octx.stroke();
+    octx.fillStyle = 'rgba(255,255,255,.85)';
+    for (const t of [p4, p8]){
+      octx.beginPath(); octx.arc(t.x, t.y, 3.5, 0, 7); octx.fill();
+    }
+
+    const busy = p.mode === 'layer' || p.mode === 'orbit';
+    octx.strokeStyle = acc;
+    octx.lineWidth = p.pinch ? 3 : 2;
+    octx.shadowColor = acc; octx.shadowBlur = p.pinch ? 14 : 6;
+    octx.beginPath();
+    octx.arc(p.pos.x, p.pos.y, p.pinch ? 10 : 17, 0, 7);
+    octx.stroke();
+    if (busy){
+      octx.fillStyle = acc;
+      octx.beginPath(); octx.arc(p.pos.x, p.pos.y, 4, 0, 7); octx.fill();
+    }
+    octx.shadowBlur = 0;
+  }
+}
+
+/* ---------------- Главный цикл ---------------- */
+
+function loop(now){
+  if (snapAnim){
+    const a = snapAnim;
+    const k = Math.min(1, (now - a.t0) / a.dur);
+    const ease = 1 - Math.pow(1-k, 3);
+    a.group.quaternion.setFromAxisAngle(a.axisLocal, a.from + (a.to - a.from)*ease);
+    if (k >= 1){ snapAnim = null; a.onDone(); }
+  }
+  if (!snapAnim && !layerOwner && moveQueue.length) startQueuedMove();
+
+  updateHover();
+  drawOverlay();
+
+  if (st.timerOn){
+    st.elapsed = performance.now() - st.t0;
+    $('#timeVal').textContent = fmtTime(st.elapsed);
+  }
+  renderer.render(scene, cam3);
+  requestAnimationFrame(loop);
+}
+
+function fmtTime(ms){
+  const s = Math.floor(ms/1000);
+  return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+}
+
+let toastTimer = null;
+function toast(msg){
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+/* ---------------- Запуск ---------------- */
+
+$('#scrambleBtn').addEventListener('click', scramble);
+$('#resetBtn').addEventListener('click', resetCube);
+$('#againBtn').addEventListener('click', () => { $('#banner').classList.remove('show'); scramble(); });
+
+window.addEventListener('error', e => {
+  const msg = $('#startMsg');
+  if (msg && $('#start').style.display !== 'none' && e.message){
+    msg.classList.add('err');
+    msg.textContent = 'Ошибка: ' + e.message;
+  }
+});
+
+$('#noCamBtn').addEventListener('click', () => {
+  if (typeof THREE === 'undefined'){
+    const msg = $('#startMsg');
+    msg.classList.add('err');
+    msg.textContent = 'Не загрузился Three.js — для первого запуска нужен интернет. Проверьте соединение и обновите страницу.';
+    return;
+  }
+  initThree();
+  st.started = true;
+  $('#start').style.display = 'none';
+  toast('Тяните по грани — поворот слоя, по фону — вращение куба');
+});
+
+$('#startBtn').addEventListener('click', async () => {
+  const msg = $('#startMsg');
+  const fail = t => { msg.classList.add('err'); msg.textContent = t; $('#startBtn').disabled = false; };
+  msg.classList.remove('err');
+  $('#startBtn').disabled = true;
+
+  if (typeof THREE === 'undefined' || typeof Hands === 'undefined'){
+    return fail('Не загрузились библиотеки (Three.js / MediaPipe). Для первого запуска нужен интернет: ' +
+      'проверьте соединение, отключите блокировщик рекламы для этой страницы и обновите её.');
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    return fail('Браузер не даёт доступ к камере на этой странице — сыграйте без камеры (кнопка ниже), ' +
+      'или запустите локальный сервер: в папке с файлом выполните  python -m http.server  ' +
+      'и откройте  http://localhost:8000/air-cube.html');
+  }
+
+  try {
+    msg.textContent = 'Запрашиваю доступ к камере… (разрешите во всплывающем окне)';
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode:'user',
+        width:{ideal: IS_TOUCH ? 640 : 1280},
+        height:{ideal: IS_TOUCH ? 480 : 720}
+      },
+      audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+    document.body.classList.add('cam');
+    st.camOn = true;
+
+    msg.textContent = 'Камера включена. Загружаю модель распознавания рук…';
+    initThree();
+    const hands = new Hands({locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`});
+    hands.setOptions({
+      maxNumHands: 2,
+      modelComplexity: IS_TOUCH ? 0 : 1,   // на телефоне — лёгкая модель
+      minDetectionConfidence: 0.6,
+      minTrackingConfidence: 0.5
+    });
+    hands.onResults(onResults);
+
+    let busy = false;
+    (function pump(){
+      if (!busy && video.readyState >= 2){
+        busy = true;
+        hands.send({image: video})
+          .catch(err => console.error(err))
+          .then(() => { busy = false; });
+      }
+      requestAnimationFrame(pump);
+    })();
+
+    msg.textContent = 'Готово! Покажите руку в кадре — игра начнётся сама. Мышь и сенсор тоже работают.';
+  } catch (e) {
+    console.error(e);
+    document.body.classList.remove('cam');
+    st.camOn = false;
+    if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')){
+      fail('Доступ к камере запрещён. Разрешите камеру (значок замка в адресной строке) и обновите страницу — ' +
+        'или сыграйте без камеры (кнопка ниже).');
+    } else if (e && e.name === 'NotFoundError'){
+      fail('Камера не найдена. Сыграйте без камеры (кнопка ниже) или подключите веб-камеру.');
+    } else if (e && e.name === 'NotReadableError'){
+      fail('Камера занята другой программой (Zoom, Teams, OBS…). Закройте её и обновите страницу — или сыграйте без камеры.');
+    } else {
+      fail('Ошибка запуска: ' + (e && (e.message || e.name) || e) + '. Сыграйте без камеры (кнопка ниже) или проверьте интернет и камеру.');
+    }
+  }
+});
+</script>
+</body>
+</html>
